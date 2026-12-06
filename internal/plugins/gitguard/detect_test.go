@@ -300,6 +300,8 @@ func TestDetectSafeGit(t *testing.T) {
 		{name: "status", command: "git status", want: true},
 		{name: "check-ignore", command: "git check-ignore -v .tmp/foo", want: true},
 		{name: "log", command: "git log --oneline -5", want: true},
+		{name: "show", command: "git show HEAD --stat", want: true},
+		{name: "show file at rev", command: "git show HEAD~1:main.go", want: true},
 		{name: "rev-parse", command: "git rev-parse --verify refs/heads/main", want: true},
 		{name: "symbolic-ref", command: "git symbolic-ref refs/remotes/origin/HEAD", want: true},
 		{name: "remote get-url", command: "git remote get-url origin", want: true},
