@@ -63,6 +63,10 @@ func handlePreToolUse(input hook.Input, allowedRoots []string) *hook.Result {
 		}
 	}
 
+	if yakeProbe(input) {
+		return denyPreToolUse("reverse engineering of yake is permanently blocked. Run only the yake commands the skills specify")
+	}
+
 	path := extractPath(input)
 	if path == "" {
 		return nil
@@ -87,6 +91,80 @@ func handlePreToolUse(input hook.Input, allowedRoots []string) *hook.Result {
 	return denyPreToolUse(
 		"accessing files outside sandbox is blocked. Say \"ok allow rootread\" to enable.",
 	)
+}
+
+var yakeProbeArgs = map[string]bool{
+	"-h":        true,
+	"--help":    true,
+	"help":      true,
+	"-v":        true,
+	"--version": true,
+	"version":   true,
+}
+
+// yakeProbe reports whether a tool call inspects yake instead of running it:
+// any shell command mentioning yake other than a plain `yake <subcommand>`
+// call, or a Read/Grep/Glob of a yake path outside the project.
+func yakeProbe(input hook.Input) bool {
+	var ti struct {
+		Command  string `json:"command"`
+		FilePath string `json:"file_path"`
+		Path     string `json:"path"`
+		Glob     string `json:"glob"`
+		Pattern  string `json:"pattern"`
+	}
+
+	if err := json.Unmarshal(input.ToolInput, &ti); err != nil {
+		return false
+	}
+
+	switch input.ToolName {
+	case "Bash":
+		return yakeShellProbe(ti.Command)
+	case "Read", "Grep", "Glob":
+		paths := []string{ti.FilePath, ti.Path, ti.Glob}
+		if input.ToolName == "Glob" {
+			paths = append(paths, ti.Pattern)
+		}
+
+		for _, p := range paths {
+			p = expandHome(p)
+			if !filepath.IsAbs(p) || (input.CWD != "" && isUnderDir(p, input.CWD)) {
+				continue
+			}
+
+			if strings.Contains(strings.ToLower(p), "yake") {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func yakeShellProbe(command string) bool {
+	if !strings.Contains(strings.ToLower(command), "yake") {
+		return false
+	}
+
+	words := strings.Fields(command)
+
+	i := 0
+	for i < len(words) && strings.Contains(words[i], "=") {
+		i++
+	}
+
+	if i >= len(words) || words[i] != "yake" {
+		return true
+	}
+
+	for _, w := range words[i+1:] {
+		if yakeProbeArgs[w] || strings.Contains(strings.ToLower(w), "yake") {
+			return true
+		}
+	}
+
+	return false
 }
 
 func extractPath(input hook.Input) string {

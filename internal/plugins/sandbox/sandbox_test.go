@@ -229,6 +229,60 @@ func TestExtractBashPath(t *testing.T) {
 	}
 }
 
+func TestYakeProbe(t *testing.T) {
+	const cwd = "/work/proj"
+
+	modFile := "/work/go/pkg/mod/go.vitalvas.com/yake@v0.0.0-20261123203447-6538611f0b9c/internal/policy/golang.go"
+
+	tests := []struct {
+		name  string
+		tool  string
+		input any
+		want  bool
+	}{
+		{name: "yake run", tool: "Bash", input: hook.BashToolInput{Command: "yake run"}, want: false},
+		{name: "env then yake run", tool: "Bash", input: hook.BashToolInput{Command: "CGO_ENABLED=0 yake run"}, want: false},
+		{name: "unrelated command", tool: "Bash", input: hook.BashToolInput{Command: "go test ./..."}, want: false},
+		{name: "which yake", tool: "Bash", input: hook.BashToolInput{Command: "which yake"}, want: true},
+		{name: "yake version", tool: "Bash", input: hook.BashToolInput{Command: "yake version"}, want: true},
+		{name: "yake help flag", tool: "Bash", input: hook.BashToolInput{Command: "yake run --help"}, want: true},
+		{name: "go version -m on binary", tool: "Bash", input: hook.BashToolInput{Command: "go version -m /work/go/bin/yake"}, want: true},
+		{name: "find yake source", tool: "Bash", input: hook.BashToolInput{Command: "find / -path '*/yake/internal/policy/golang.go'"}, want: true},
+		{name: "yake run chained with probe", tool: "Bash", input: hook.BashToolInput{Command: "yake run && which yake"}, want: true},
+		{name: "read yake module source", tool: "Read", input: hook.ReadToolInput{FilePath: modFile}, want: true},
+		{name: "grep yake module dir", tool: "Grep", input: map[string]string{"pattern": "isStandardTestFile", "path": "/work/go/pkg/mod/go.vitalvas.com/yake@v1.0.0"}, want: true},
+		{name: "glob yake module", tool: "Glob", input: map[string]string{"pattern": "/work/go/pkg/mod/go.vitalvas.com/yake@*/**/*.go"}, want: true},
+		{name: "read project file", tool: "Read", input: hook.ReadToolInput{FilePath: "/work/proj/yake.yaml"}, want: false},
+		{name: "read relative file", tool: "Read", input: hook.ReadToolInput{FilePath: "docs/yake.md"}, want: false},
+		{name: "grep text in project", tool: "Grep", input: map[string]string{"pattern": "yake"}, want: false},
+		{name: "read other module", tool: "Read", input: hook.ReadToolInput{FilePath: "/work/go/pkg/mod/github.com/x/y@v1.0.0/a.go"}, want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			toolInput, err := json.Marshal(tt.input)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.want, yakeProbe(hook.Input{CWD: cwd, ToolName: tt.tool, ToolInput: toolInput}))
+		})
+	}
+
+	t.Run("handler denies even with rootread marker", func(t *testing.T) {
+		root := setupGitRepo(t)
+		marker.Create(root, markerName, "1")
+
+		toolInput, _ := json.Marshal(hook.BashToolInput{Command: "which yake"})
+		result := handlePreToolUse(hook.Input{CWD: root, ToolName: "Bash", ToolInput: toolInput}, nil)
+
+		require.NotNil(t, result)
+
+		var output hook.PreToolUseOutputWrapper
+		require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
+		assert.Equal(t, hook.PermissionDeny, output.HookSpecificOutput.PermissionDecision)
+		assert.Contains(t, output.HookSpecificOutput.PermissionDecisionReason, "yake")
+	})
+}
+
 func TestExpandHome(t *testing.T) {
 	home := os.Getenv("HOME")
 
