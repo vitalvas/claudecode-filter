@@ -229,6 +229,51 @@ func TestExtractBashPath(t *testing.T) {
 	}
 }
 
+func TestUsesBannedInterpreter(t *testing.T) {
+	tests := []struct {
+		command string
+		want    bool
+	}{
+		{command: "perl -e 'print 1'", want: true},
+		{command: "ruby script.rb", want: true},
+		{command: "/usr/bin/perl -pi -e s/a/b/ f", want: true},
+		{command: "perl5.34 x.pl", want: true},
+		{command: "ruby3.2 -v", want: true},
+		{command: "FOO=1 ruby x.rb", want: true},
+		{command: "env perl x.pl", want: true},
+		{command: "find . -name '*.go' | xargs perl -pi -e s/a/b/", want: true},
+		{command: "cat f | ruby -ne 'puts $_'", want: true},
+		{command: "sh -c \"perl -e 'print 1'\"", want: true},
+		{command: "echo \"$(ruby -v)\"", want: true},
+		{command: "echo `perl -v`", want: true},
+		{command: "go test ./...", want: false},
+		{command: "git commit -m \"feat: add ruby and perl detection\"", want: false},
+		{command: "ls internal/perlish ruby_parser.go", want: false},
+		{command: "grep -rn 'perl|ruby' .", want: true}, // strict: quoted text starting with perl/ruby is treated as a command
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			assert.Equal(t, tt.want, usesBannedInterpreter(tt.command))
+		})
+	}
+
+	t.Run("handler denies even with rootread marker", func(t *testing.T) {
+		root := setupGitRepo(t)
+		marker.Create(root, markerName, "1")
+
+		toolInput, _ := json.Marshal(hook.BashToolInput{Command: "perl -v"})
+		result := handlePreToolUse(hook.Input{CWD: root, ToolName: "Bash", ToolInput: toolInput}, nil)
+
+		require.NotNil(t, result)
+
+		var output hook.PreToolUseOutputWrapper
+		require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
+		assert.Equal(t, hook.PermissionDeny, output.HookSpecificOutput.PermissionDecision)
+		assert.Contains(t, output.HookSpecificOutput.PermissionDecisionReason, "perl and ruby")
+	})
+}
+
 func TestYakeProbe(t *testing.T) {
 	const cwd = "/work/proj"
 

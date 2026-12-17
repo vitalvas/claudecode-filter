@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/vitalvas/claudecode-filter/internal/hook"
 	"github.com/vitalvas/claudecode-filter/internal/marker"
@@ -58,8 +59,14 @@ func New() hook.Middleware {
 func handlePreToolUse(input hook.Input, allowedRoots []string) *hook.Result {
 	if input.ToolName == "Bash" {
 		var ti hook.BashToolInput
-		if err := json.Unmarshal(input.ToolInput, &ti); err == nil && strings.ContainsAny(ti.Command, "\n\r") {
-			return denyPreToolUse("multiline shell commands are permanently blocked")
+		if err := json.Unmarshal(input.ToolInput, &ti); err == nil {
+			if strings.ContainsAny(ti.Command, "\n\r") {
+				return denyPreToolUse("multiline shell commands are permanently blocked")
+			}
+
+			if usesBannedInterpreter(ti.Command) {
+				return denyPreToolUse("perl and ruby are permanently blocked")
+			}
 		}
 	}
 
@@ -91,6 +98,32 @@ func handlePreToolUse(input hook.Input, allowedRoots []string) *hook.Result {
 	return denyPreToolUse(
 		"accessing files outside sandbox is blocked. Say \"ok allow rootread\" to enable.",
 	)
+}
+
+var (
+	bannedInterpreterRe = regexp.MustCompile(`^(?:perl|ruby)[0-9.]*$`)
+	// bannedInterpreterCmdRe finds perl/ruby in command position, including
+	// inside quotes (sh -c "perl ...") and substitutions ("$(ruby ...)").
+	bannedInterpreterCmdRe = regexp.MustCompile("(?:^|[;|&(`\"'])\\s*(?:[^\\s;|&()`\"']*/)?(?:perl|ruby)[0-9.]*(?:$|[\\s;|&)`\"'])")
+)
+
+// usesBannedInterpreter reports whether a shell command invokes perl or ruby,
+// either in command position anywhere or as any unquoted word (env perl,
+// xargs ruby, find -exec perl). Quoted prose mentioning them is not blocked.
+func usesBannedInterpreter(command string) bool {
+	if bannedInterpreterCmdRe.MatchString(command) {
+		return true
+	}
+
+	isSep := func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(";|&()`<>", r) }
+
+	for _, w := range strings.FieldsFunc(quotedStrings.ReplaceAllString(command, " "), isSep) {
+		if bannedInterpreterRe.MatchString(filepath.Base(w)) {
+			return true
+		}
+	}
+
+	return false
 }
 
 var yakeProbeArgs = map[string]bool{
