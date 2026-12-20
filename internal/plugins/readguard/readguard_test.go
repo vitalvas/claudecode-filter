@@ -424,7 +424,14 @@ func TestIsOwnToolResult(t *testing.T) {
 	}{
 		{name: "own tool result", path: fmt.Sprintf("%s/b5a71d84/tool-results/bhn0zl96l.txt", own), cwd: cwd, want: true},
 		{name: "other project tool result", path: "/home/u/.claude/projects/-other-repo/b5a71d84/tool-results/x.txt", cwd: cwd, want: false},
-		{name: "own transcript", path: fmt.Sprintf("%s/b5a71d84.jsonl", own), cwd: cwd, want: false},
+		{name: "own subagent output", path: fmt.Sprintf("%s/b5a71d84/subagents/agent-a1b2c3.jsonl", own), cwd: cwd, want: true},
+		{name: "other project subagent output", path: "/home/u/.claude/projects/-other-repo/b5a71d84/subagents/agent-a1b2c3.jsonl", cwd: cwd, want: false},
+		{name: "nested under subagents", path: fmt.Sprintf("%s/b5a71d84/subagents/sub/x.jsonl", own), cwd: cwd, want: false},
+		{name: "own session transcript", path: fmt.Sprintf("%s/b5a71d84.jsonl", own), cwd: cwd, want: true},
+		{name: "other project session transcript", path: "/home/u/.claude/projects/-other-repo/b5a71d84.jsonl", cwd: cwd, want: false},
+		{name: "own non-jsonl file at project root", path: fmt.Sprintf("%s/notes.txt", own), cwd: cwd, want: false},
+		{name: "own project dir itself", path: own, cwd: cwd, want: false},
+		{name: "jsonl in session dir", path: fmt.Sprintf("%s/b5a71d84/x.jsonl", own), cwd: cwd, want: false},
 		{name: "own session file outside tool-results", path: fmt.Sprintf("%s/b5a71d84/notes.txt", own), cwd: cwd, want: false},
 		{name: "own memory", path: fmt.Sprintf("%s/memory/MEMORY.md", own), cwd: cwd, want: false},
 		{name: "nested under tool-results", path: fmt.Sprintf("%s/b5a71d84/tool-results/sub/x.txt", own), cwd: cwd, want: false},
@@ -435,7 +442,7 @@ func TestIsOwnToolResult(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, isOwnToolResult(tt.path, tt.cwd))
+			assert.Equal(t, tt.want, isOwnSessionFile(tt.path, tt.cwd))
 		})
 	}
 }
@@ -472,9 +479,22 @@ func TestHandleReadToolResult(t *testing.T) {
 		assert.Equal(t, hook.PermissionAllow, output.HookSpecificOutput.Decision.Behavior)
 	})
 
-	t.Run("still blocks own transcript", func(t *testing.T) {
+	t.Run("allows own session transcript", func(t *testing.T) {
 		input := makeInputWithCWD("Read", hook.EventPreToolUse, hook.ReadToolInput{
 			FilePath: fmt.Sprintf("%s/b5a71d84.jsonl", own),
+		}, cwd)
+		result := handleRead(input, blockedDirectories(), nil)
+
+		require.NotNil(t, result)
+
+		var output hook.PreToolUseOutputWrapper
+		require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
+		assert.Equal(t, hook.PermissionAllow, output.HookSpecificOutput.PermissionDecision)
+	})
+
+	t.Run("still blocks own memory", func(t *testing.T) {
+		input := makeInputWithCWD("Read", hook.EventPreToolUse, hook.ReadToolInput{
+			FilePath: fmt.Sprintf("%s/memory/MEMORY.md", own),
 		}, cwd)
 		result := handleRead(input, blockedDirectories(), nil)
 

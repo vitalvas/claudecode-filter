@@ -130,7 +130,7 @@ func handleRead(input hook.Input, blockedDirs []blockedDir, allowedDirs []string
 	filePath := expandHome(readInput.FilePath)
 	base := filepath.Base(filePath)
 
-	if isOwnToolResult(filePath, input.CWD) {
+	if isOwnSessionFile(filePath, input.CWD) {
 		return allowResult(input.HookEventName)
 	}
 
@@ -304,12 +304,13 @@ func gitRoot(dir string) string {
 
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
-// isOwnToolResult reports whether path is a Claude Code tool-result file of the
-// current project: ~/.claude/projects/<encoded cwd>/<session>/tool-results/<file>.
+// isOwnSessionFile reports whether path is a Claude Code session file of the
+// current project: the session transcript ~/.claude/projects/<encoded cwd>/<session>.jsonl
+// or a tool-result/subagent output file under <session>/{tool-results,subagents}/<file>.
 // Claude Code encodes the project dir by replacing every non-alphanumeric
-// character of the cwd with '-'. Only this exact shape is exempt from the
-// ~/.claude/projects block; transcripts, memory, and other projects stay blocked.
-func isOwnToolResult(path, cwd string) bool {
+// character of the cwd with '-'. Only these exact shapes are exempt from the
+// ~/.claude/projects block; memory and other projects stay blocked.
+func isOwnSessionFile(path, cwd string) bool {
 	home := os.Getenv("HOME")
 	if home == "" || cwd == "" {
 		return false
@@ -324,7 +325,15 @@ func isOwnToolResult(path, cwd string) bool {
 
 	parts := strings.Split(rel, string(filepath.Separator))
 
-	return len(parts) == 3 && parts[0] != ".." && parts[1] == "tool-results"
+	if parts[0] == ".." {
+		return false
+	}
+
+	if len(parts) == 1 {
+		return strings.HasSuffix(parts[0], ".jsonl")
+	}
+
+	return len(parts) == 3 && (parts[1] == "tool-results" || parts[1] == "subagents")
 }
 
 func isAllowed(base string) bool {
