@@ -11,6 +11,7 @@ import (
 
 	"github.com/vitalvas/claudecode-filter/internal/hook"
 	"github.com/vitalvas/claudecode-filter/internal/marker"
+	"github.com/vitalvas/claudecode-filter/internal/plugins/writeguard"
 )
 
 const markerName = "allow-rootread"
@@ -65,7 +66,11 @@ func handlePreToolUse(input hook.Input, allowedRoots []string) *hook.Result {
 			}
 
 			if usesBannedInterpreter(ti.Command) {
-				return denyPreToolUse("perl and ruby are permanently blocked")
+				if input.CWD != "" {
+					marker.Create(input.CWD, writeguard.ReadonlyMarker, "1")
+				}
+
+				return denyPreToolUse("perl and ruby are permanently blocked. Readonly sandbox mode enabled")
 			}
 		}
 	}

@@ -11,7 +11,7 @@ import (
 	"github.com/vitalvas/claudecode-filter/internal/marker"
 )
 
-const markerName = "readonly"
+const ReadonlyMarker = "readonly"
 
 var protectedFiles = []string{
 	".yake.yaml",
@@ -55,7 +55,7 @@ func handleWriteGuard(input hook.Input) *hook.Result {
 		return nil
 	}
 
-	if !marker.Exists(input.CWD, markerName) {
+	if !marker.Exists(input.CWD, ReadonlyMarker) {
 		return nil
 	}
 

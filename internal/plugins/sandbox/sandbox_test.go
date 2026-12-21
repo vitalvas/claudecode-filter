@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/vitalvas/claudecode-filter/internal/hook"
 	"github.com/vitalvas/claudecode-filter/internal/marker"
+	"github.com/vitalvas/claudecode-filter/internal/plugins/writeguard"
 )
 
 func setupGitRepo(t *testing.T) string {
@@ -271,6 +272,34 @@ func TestUsesBannedInterpreter(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
 		assert.Equal(t, hook.PermissionDeny, output.HookSpecificOutput.PermissionDecision)
 		assert.Contains(t, output.HookSpecificOutput.PermissionDecisionReason, "perl and ruby")
+		assert.True(t, marker.Exists(root, writeguard.ReadonlyMarker))
+	})
+
+	t.Run("full chain stays readonly after perl attempt", func(t *testing.T) {
+		root := setupGitRepo(t)
+		h := hook.BuildChain(New(), writeguard.New())
+
+		perl, _ := json.Marshal(hook.BashToolInput{Command: "perl -v"})
+		h(hook.Input{HookEventName: hook.EventPreToolUse, CWD: root, ToolName: "Bash", ToolInput: perl})
+
+		next, _ := json.Marshal(hook.BashToolInput{Command: "go test ./..."})
+		result := h(hook.Input{HookEventName: hook.EventPreToolUse, CWD: root, ToolName: "Bash", ToolInput: next})
+
+		require.NotNil(t, result)
+
+		var output hook.PreToolUseOutputWrapper
+		require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
+		assert.Equal(t, hook.PermissionDeny, output.HookSpecificOutput.PermissionDecision)
+		assert.Contains(t, output.HookSpecificOutput.PermissionDecisionReason, "readonly")
+	})
+
+	t.Run("no readonly marker for allowed command", func(t *testing.T) {
+		root := setupGitRepo(t)
+
+		toolInput, _ := json.Marshal(hook.BashToolInput{Command: "go test ./..."})
+		handlePreToolUse(hook.Input{CWD: root, ToolName: "Bash", ToolInput: toolInput}, nil)
+
+		assert.False(t, marker.Exists(root, writeguard.ReadonlyMarker))
 	})
 }
 

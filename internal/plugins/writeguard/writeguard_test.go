@@ -141,7 +141,7 @@ func TestWriteguard(t *testing.T) {
 
 	t.Run("blocks Write with marker", func(t *testing.T) {
 		gitRoot := setupGitRepo(t)
-		require.NoError(t, marker.Create(gitRoot, markerName, "1"))
+		require.NoError(t, marker.Create(gitRoot, ReadonlyMarker, "1"))
 
 		toolInput, _ := json.Marshal(map[string]string{"file_path": "/test/file.go", "content": "test"})
 		result := h(hook.Input{
@@ -161,7 +161,7 @@ func TestWriteguard(t *testing.T) {
 
 	t.Run("blocks Edit with marker", func(t *testing.T) {
 		gitRoot := setupGitRepo(t)
-		require.NoError(t, marker.Create(gitRoot, markerName, "1"))
+		require.NoError(t, marker.Create(gitRoot, ReadonlyMarker, "1"))
 
 		toolInput, _ := json.Marshal(map[string]string{"file_path": "/test/file.go"})
 		result := h(hook.Input{
@@ -180,7 +180,7 @@ func TestWriteguard(t *testing.T) {
 
 	t.Run("blocks NotebookEdit with marker", func(t *testing.T) {
 		gitRoot := setupGitRepo(t)
-		require.NoError(t, marker.Create(gitRoot, markerName, "1"))
+		require.NoError(t, marker.Create(gitRoot, ReadonlyMarker, "1"))
 
 		toolInput, _ := json.Marshal(map[string]string{"file_path": "/test/notebook.ipynb"})
 		result := h(hook.Input{
@@ -199,7 +199,7 @@ func TestWriteguard(t *testing.T) {
 
 	t.Run("blocks Bash write with marker", func(t *testing.T) {
 		gitRoot := setupGitRepo(t)
-		require.NoError(t, marker.Create(gitRoot, markerName, "1"))
+		require.NoError(t, marker.Create(gitRoot, ReadonlyMarker, "1"))
 
 		toolInput, _ := json.Marshal(hook.BashToolInput{Command: "rm -rf dir"})
 		result := h(hook.Input{
@@ -218,7 +218,7 @@ func TestWriteguard(t *testing.T) {
 
 	t.Run("blocks Bash read with marker", func(t *testing.T) {
 		gitRoot := setupGitRepo(t)
-		require.NoError(t, marker.Create(gitRoot, markerName, "1"))
+		require.NoError(t, marker.Create(gitRoot, ReadonlyMarker, "1"))
 
 		toolInput, _ := json.Marshal(hook.BashToolInput{Command: "ls -la"})
 		result := h(hook.Input{
@@ -237,7 +237,7 @@ func TestWriteguard(t *testing.T) {
 
 	t.Run("allows Read with marker", func(t *testing.T) {
 		gitRoot := setupGitRepo(t)
-		require.NoError(t, marker.Create(gitRoot, markerName, "1"))
+		require.NoError(t, marker.Create(gitRoot, ReadonlyMarker, "1"))
 
 		toolInput, _ := json.Marshal(hook.ReadToolInput{FilePath: "/test/file.go"})
 		result := h(hook.Input{
@@ -336,7 +336,7 @@ func TestWriteguard(t *testing.T) {
 
 	t.Run("blocks on PermissionRequest too", func(t *testing.T) {
 		gitRoot := setupGitRepo(t)
-		require.NoError(t, marker.Create(gitRoot, markerName, "1"))
+		require.NoError(t, marker.Create(gitRoot, ReadonlyMarker, "1"))
 
 		toolInput, _ := json.Marshal(map[string]string{"file_path": "/test/file.go", "content": "test"})
 		result := h(hook.Input{
