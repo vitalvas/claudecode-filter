@@ -95,19 +95,39 @@ func blockProtectedDirWrite(input hook.Input) *hook.Result {
 		return nil
 	}
 
+	projectsDir := filepath.Join(home, ".claude", "projects")
+
 	protectedDirs := []string{
 		filepath.Join(home, ".claude", "plans"),
-		filepath.Join(home, ".claude", "projects"),
+		projectsDir,
 	}
 
 	for _, protectedDir := range protectedDirs {
 		if isUnderDir(filePath, protectedDir) {
 			reason := fmt.Sprintf("modifying files under %s is not allowed", protectedDir)
+			if protectedDir == projectsDir && isMemoryPath(filePath, projectsDir) {
+				reason = fmt.Sprintf("%s; use mcp-shared-memory when available", reason)
+			}
+
 			return denyPreToolUse(withAgentsHint(reason, input.CWD))
 		}
 	}
 
 	return nil
+}
+
+// isMemoryPath reports whether a path blocked under ~/.claude/projects is a
+// memory file: a project's memory/ subtree or its MEMORY.md index. Only these
+// get steered to mcp-shared-memory; transcripts and tool-results do not.
+func isMemoryPath(filePath, projectsDir string) bool {
+	rel, err := filepath.Rel(projectsDir, filePath)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return false
+	}
+
+	parts := strings.Split(rel, string(filepath.Separator))
+	// parts[0] is the encoded project dir; the memory tail follows it.
+	return len(parts) >= 2 && (parts[1] == "memory" || parts[1] == "MEMORY.md")
 }
 
 // withAgentsHint appends the contents of the project's AGENTS.md to the deny

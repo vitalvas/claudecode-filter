@@ -134,9 +134,15 @@ func handleRead(input hook.Input, blockedDirs []blockedDir, allowedDirs []string
 		return allowResult(input.HookEventName)
 	}
 
+	projectsDir := filepath.Join(os.Getenv("HOME"), ".claude", "projects")
+
 	for _, dir := range blockedDirs {
 		if dir.beforeAllow && isUnderDir(filePath, dir.path) {
 			reason := fmt.Sprintf("reading files under %s is not allowed", dir.path)
+			if dir.path == projectsDir && isMemoryPath(filePath, projectsDir) {
+				reason = fmt.Sprintf("%s; use mcp-shared-memory when available", reason)
+			}
+
 			return denyResult(input.HookEventName, withAgentsHint(reason, input.CWD))
 		}
 	}
@@ -385,6 +391,20 @@ func isUnderDir(filePath, dir string) bool {
 	}
 
 	return len(rel) > 0 && !strings.HasPrefix(rel, "..")
+}
+
+// isMemoryPath reports whether a path blocked under ~/.claude/projects is a
+// memory file: a project's memory/ subtree or its MEMORY.md index. Only these
+// get steered to mcp-shared-memory; transcripts and tool-results do not.
+func isMemoryPath(filePath, projectsDir string) bool {
+	rel, err := filepath.Rel(projectsDir, filePath)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return false
+	}
+
+	parts := strings.Split(rel, string(filepath.Separator))
+	// parts[0] is the encoded project dir; the memory tail follows it.
+	return len(parts) >= 2 && (parts[1] == "memory" || parts[1] == "MEMORY.md")
 }
 
 func allowResult(event string) *hook.Result {

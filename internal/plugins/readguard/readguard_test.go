@@ -308,6 +308,46 @@ func TestHandleReadBlockedDirs(t *testing.T) {
 		assert.Nil(t, result)
 	})
 
+	t.Run("appends mcp-shared-memory hint for memory path under projects", func(t *testing.T) {
+		projectsDir := filepath.Join(os.Getenv("HOME"), ".claude", "projects")
+		dirs := []blockedDir{{path: projectsDir, beforeAllow: true}}
+
+		for _, memPath := range []string{
+			filepath.Join(projectsDir, "-some-proj", "memory", "no-mention.md"),
+			filepath.Join(projectsDir, "-some-proj", "MEMORY.md"),
+		} {
+			input := makeInput("Read", hook.EventPreToolUse, hook.ReadToolInput{FilePath: memPath})
+			result := handleRead(input, dirs, nil)
+
+			require.NotNil(t, result)
+
+			var output hook.PreToolUseOutputWrapper
+			require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
+			assert.Equal(t, hook.PermissionDeny, output.HookSpecificOutput.PermissionDecision)
+			assert.Contains(t, output.HookSpecificOutput.PermissionDecisionReason, "use mcp-shared-memory when available")
+		}
+	})
+
+	t.Run("omits mcp-shared-memory hint for non-memory path under projects", func(t *testing.T) {
+		projectsDir := filepath.Join(os.Getenv("HOME"), ".claude", "projects")
+		dirs := []blockedDir{{path: projectsDir, beforeAllow: true}}
+
+		for _, otherPath := range []string{
+			filepath.Join(projectsDir, "-some-proj", "b5a71d84.jsonl"),
+			filepath.Join(projectsDir, "-some-proj", "tool-results", "x.txt"),
+		} {
+			input := makeInput("Read", hook.EventPreToolUse, hook.ReadToolInput{FilePath: otherPath})
+			result := handleRead(input, dirs, nil)
+
+			require.NotNil(t, result)
+
+			var output hook.PreToolUseOutputWrapper
+			require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
+			assert.Equal(t, hook.PermissionDeny, output.HookSpecificOutput.PermissionDecision)
+			assert.NotContains(t, output.HookSpecificOutput.PermissionDecisionReason, "mcp-shared-memory")
+		}
+	})
+
 	t.Run("denies $GOPATH/src outside project", func(t *testing.T) {
 		dirs := []blockedDir{{path: "/gopath/src", allowProject: true}}
 		input := makeInputWithCWD("Read", hook.EventPreToolUse, hook.ReadToolInput{

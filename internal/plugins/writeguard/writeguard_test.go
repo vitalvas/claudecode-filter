@@ -113,6 +113,48 @@ func TestWriteguard(t *testing.T) {
 		assert.NotContains(t, output.HookSpecificOutput.PermissionDecisionReason, "AGENTS.md")
 	})
 
+	t.Run("appends mcp-shared-memory hint for memory path under projects", func(t *testing.T) {
+		for _, memPath := range []string{
+			filepath.Join(homeDir, ".claude", "projects", "-some-proj", "memory", "no-mention.md"),
+			filepath.Join(homeDir, ".claude", "projects", "-some-proj", "MEMORY.md"),
+		} {
+			toolInput, _ := json.Marshal(map[string]string{"file_path": memPath})
+			result := h(hook.Input{
+				HookEventName: hook.EventPreToolUse,
+				ToolName:      "Write",
+				ToolInput:     toolInput,
+			})
+
+			require.NotNil(t, result)
+
+			var output hook.PreToolUseOutputWrapper
+			require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
+			assert.Equal(t, hook.PermissionDeny, output.HookSpecificOutput.PermissionDecision)
+			assert.Contains(t, output.HookSpecificOutput.PermissionDecisionReason, "use mcp-shared-memory when available")
+		}
+	})
+
+	t.Run("omits mcp-shared-memory hint for non-memory path under projects", func(t *testing.T) {
+		for _, otherPath := range []string{
+			filepath.Join(homeDir, ".claude", "projects", "-some-proj", "b5a71d84.jsonl"),
+			filepath.Join(homeDir, ".claude", "projects", "-some-proj", "tool-results", "x.txt"),
+		} {
+			toolInput, _ := json.Marshal(map[string]string{"file_path": otherPath})
+			result := h(hook.Input{
+				HookEventName: hook.EventPreToolUse,
+				ToolName:      "Write",
+				ToolInput:     toolInput,
+			})
+
+			require.NotNil(t, result)
+
+			var output hook.PreToolUseOutputWrapper
+			require.NoError(t, json.Unmarshal([]byte(result.Stdout), &output))
+			assert.Equal(t, hook.PermissionDeny, output.HookSpecificOutput.PermissionDecision)
+			assert.NotContains(t, output.HookSpecificOutput.PermissionDecisionReason, "mcp-shared-memory")
+		}
+	})
+
 	t.Run("blocks Write to $HOME/.claude/plans directory", func(t *testing.T) {
 		toolInput, _ := json.Marshal(map[string]string{
 			"file_path": filepath.Join(homeDir, ".claude", "plans"),
